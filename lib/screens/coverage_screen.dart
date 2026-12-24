@@ -1,0 +1,306 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
+import '../services/map_tile_cache_service.dart';
+
+/// Predicted coverage from a pin: terrain line of sight only.
+class CoverageScreen extends StatefulWidget {
+  const CoverageScreen({super.key, required this.start});
+  final LatLng start;
+
+  @override
+  State<CoverageScreen> createState() => _CoverageScreenState();
+}
+
+class _CoverageScreenState extends State<CoverageScreen> {
+  static const colours = {
+    'Blue': Color(0xFF0072B2),
+    'Orange': Color(0xFFE69F00),
+    'Yellow': Color(0xFFF0E442),
+    'Purple': Color(0xFFCC79A7),
+    'Black': Color(0xFF000000),
+    'White': Color(0xFFFFFFFF),
+  };
+  static String colour = 'Blue'; // remembered while the app is running
+  static double opacity = 0.45, height = 2, range = 5000;
+  static bool topo = true;
+
+  final map = MapController();
+  late LatLng pin = widget.start;
+  var areas = <List<LatLng>>[];
+  String? message = 'Tap the map to drop a pin, then Calculate.';
+  bool busy = false, ready = false;
+  int job = 0; // changing it discards a calculation in progress
+
+  @override
+  void dispose() {
+    job++;
+    map.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    job++;
+    areas = [];
+    busy = false;
+    message = 'Tap Calculate.';
+  }
+
+  Future<void> _locate() async {
+    try {
+      var p = await Geolocator.checkPermission();
+      if (p == LocationPermission.denied) {
+        p = await Geolocator.requestPermission();
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _clear();
+        pin = LatLng(pos.latitude, pos.longitude);
+      });
+      if (ready) map.move(pin, map.camera.zoom);
+    } catch (_) {
+      if (mounted) setState(() => message = 'Could not get your location.');
+    }
+  }
+
+  Future<List<double>> _elevations(List<LatLng> points, int id) async {
+    final out = <double>[];
+    for (var i = 0; i < points.length; i += 100) {
+      if (id != job) break;
+      final part = points.sublist(i, math.min(i + 100, points.length));
+      final uri = Uri.https('api.open-meteo.com', '/v1/elevation', {
+        'latitude': part.map((p) => p.latitude.toStringAsFixed(5)).join(','),
+        'longitude': part.map((p) => p.longitude.toStringAsFixed(5)).join(','),
+      });
+      final res = await http.get(uri).timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        throw Exception('elevation service returned ${res.statusCode}');
+      }
+      final list = (jsonDecode(res.body) as Map)['elevation'] as List;
+      out.addAll(list.map((v) => (v as num).toDouble()));
+      if (mounted && id == job) {
+        setState(() => message = 'Loading terrain ${out.length * 100 ~/ points.length}%');
+      }
+    }
+    return out;
+  }
+
+  Future<void> _calculate() async {
+    const rays = 60, steps = 30;
+    const geo = Distance();
+    final id = ++job;
+    final centre = pin;
+    final step = range / steps;
+    setState(() {
+      busy = true;
+      areas = [];
+      message = 'Loading terrain...';
+    });
+    try {
+      final points = [
+        centre,
+        for (var r = 0; r < rays; r++)
+          for (var s = 1; s <= steps; s++)
+            geo.offset(centre, s * step, -177.0 + r * 6),
+      ];
+      final ground = await _elevations(points, id);
+      if (!mounted || id != job) return;
+      final eye = ground.first + height;
+      final found = <List<LatLng>>[];
+      for (var r = 0; r < rays; r++) {
+        final bearing = -177.0 + r * 6;
+        var horizon = double.negativeInfinity;
+        int? from;
+        void close(int to) {
+          if (from == null) return;
+          final near = (from! - 0.5) * step;
+          final far = math.min((to + 0.5) * step, range);
+          found.add([
+            geo.offset(centre, near, bearing - 3),
+            geo.offset(centre, far, bearing - 3),
+            geo.offset(centre, far, bearing + 3),
+            geo.offset(centre, near, bearing + 3),
+          ]);
+          from = null;
+        }
+
+        for (var s = 1; s <= steps; s++) {
+          final d = s * step;
+          // Earth curvature with standard radio refraction (k = 4/3).
+          final drop = d * d / (2 * 6371000 * 4 / 3);
+          final land = ground[r * steps + s] - drop;
+          // The other radio is held 1.5 m above the ground.
+          if ((land + 1.5 - eye) / d >= horizon) {
+            from ??= s;
+          } else {
+            close(s - 1);
+          }
+          horizon = math.max(horizon, (land - eye) / d);
+        }
+        close(steps);
+      }
+      setState(() {
+        areas = found;
+        message = 'Estimate from terrain only. Trees and buildings reduce it.';
+      });
+    } catch (e) {
+      if (mounted && id == job) {
+        setState(() => message = 'Failed (needs internet): $e');
+      }
+    } finally {
+      if (mounted && id == job) setState(() => busy = false);
+    }
+  }
+
+  Widget _choice(
+    String label,
+    double value,
+    Map<double, String> items,
+    ValueChanged<double> set,
+  ) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text('$label '),
+      DropdownButton<double>(
+        value: value,
+        items: [
+          for (final e in items.entries)
+            DropdownMenuItem(value: e.key, child: Text(e.value)),
+        ],
+        onChanged: (v) => setState(() {
+          set(v!);
+          _clear();
+        }),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final shade = colours[colour]!;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Predicted coverage'),
+        actions: [
+          IconButton(
+            icon: Icon(topo ? Icons.terrain : Icons.map),
+            onPressed: () => setState(() => topo = !topo),
+          ),
+          IconButton(icon: const Icon(Icons.my_location), onPressed: _locate),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: FlutterMap(
+                mapController: map,
+                options: MapOptions(
+                  initialCenter: widget.start,
+                  initialZoom: 12,
+                  onMapReady: () => ready = true,
+                  onTap: (_, at) => setState(() {
+                    _clear();
+                    pin = at;
+                  }),
+                ),
+                children: [
+                  TileLayer(
+                    key: ValueKey(topo),
+                    urlTemplate: topo
+                        ? 'https://tile.opentopomap.org/{z}/{x}/{y}.png'
+                        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    maxNativeZoom: topo ? 17 : 19,
+                    tileProvider: context
+                        .read<MapTileCacheService>()
+                        .tileProvider,
+                    userAgentPackageName:
+                        MapTileCacheService.userAgentPackageName,
+                  ),
+                  PolygonLayer(
+                    polygons: [
+                      for (final a in areas)
+                        Polygon(
+                          points: a,
+                          color: shade.withValues(alpha: opacity),
+                        ),
+                    ],
+                  ),
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: pin,
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.topCenter,
+                        child: const Icon(Icons.location_pin, size: 40, color: Colors.black),
+                      ),
+                    ],
+                  ),
+                  SimpleAttributionWidget(
+                    source: Text(
+                      topo
+                          ? 'OpenStreetMap contributors, SRTM | OpenTopoMap (CC-BY-SA)'
+                          : 'OpenStreetMap contributors',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(message ?? ''),
+            ),
+            Wrap(
+              spacing: 16,
+              alignment: WrapAlignment.center,
+              children: [
+                _choice('Antenna', height, const {
+                  2: '2 m', 5: '5 m', 10: '10 m', 20: '20 m', 30: '30 m',
+                }, (v) => height = v),
+                _choice('Range', range, const {
+                  2000: '2 km', 5000: '5 km', 10000: '10 km', 20000: '20 km',
+                }, (v) => range = v),
+              ],
+            ),
+            Wrap(
+              spacing: 4,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final e in colours.entries)
+                  ChoiceChip(
+                    avatar: CircleAvatar(backgroundColor: e.value),
+                    showCheckmark: false,
+                    label: Text(e.key),
+                    selected: colour == e.key,
+                    onSelected: (_) => setState(() => colour = e.key),
+                  ),
+              ],
+            ),
+            Slider(
+              value: opacity,
+              min: 0.2,
+              max: 0.8,
+              onChanged: (v) => setState(() => opacity = v),
+            ),
+            FilledButton(
+              onPressed: busy ? null : _calculate,
+              child: const Text('Calculate'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

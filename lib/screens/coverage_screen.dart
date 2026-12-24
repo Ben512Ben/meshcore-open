@@ -266,10 +266,10 @@ class _CoverageScreenState extends State<CoverageScreen> {
               spacing: 16,
               alignment: WrapAlignment.center,
               children: [
-                _choice('Antenna', height, const {
+                _choice('Antenna', height, {
                   2: '2 m', 5: '5 m', 10: '10 m', 20: '20 m', 30: '30 m',
                 }, (v) => height = v),
-                _choice('Range', range, const {
+                _choice('Range', range, {
                   2000: '2 km', 5000: '5 km', 10000: '10 km', 20000: '20 km',
                 }, (v) => range = v),
               ],

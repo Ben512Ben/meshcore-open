@@ -20,6 +20,7 @@ class HikeRecorder extends ChangeNotifier {
 
   final points = <LatLng>[];
   final pings = <Ping>[];
+  final history = <Ping>[]; // pings from every saved hike or drive
   double distance = 0, climb = 0, speed = 0;
   DateTime? started;
   Duration elapsed = Duration.zero;
@@ -180,6 +181,7 @@ class HikeRecorder extends ChangeNotifier {
           ? null
           : replies.map((r) => r.snr).reduce((a, b) => a > b ? a : b);
       pings.add(Ping(here, snr));
+      history.add(pings.last);
       _save({'ping': true, 'lat': here.latitude, 'lon': here.longitude, 'snr': snr});
       notifyListeners();
     } catch (e) {
@@ -203,6 +205,30 @@ class HikeRecorder extends ChangeNotifier {
       } catch (_) {} // half-written last line after a crash
     }
     return rows;
+  }
+
+  Future<void> loadHistory() async {
+    await _writes;
+    final all = <Ping>[];
+    for (final source in await saved()) {
+      try {
+        for (final r in await _rows(source)) {
+          if (r['ping'] != true) continue;
+          all.add(
+            Ping(
+              LatLng((r['lat'] as num).toDouble(), (r['lon'] as num).toDouble()),
+              (r['snr'] as num?)?.toDouble(),
+            ),
+          );
+        }
+      } catch (e) {
+        error = 'Could not read a saved hike: $e';
+      }
+    }
+    history
+      ..clear()
+      ..addAll(all);
+    notifyListeners();
   }
 
   Future<void> open(File source) async {

@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../connector/meshcore_connector.dart';
 import '../services/hike_recorder.dart';
 import '../services/map_tile_cache_service.dart';
+import 'coverage_screen.dart';
 
 class WardriveScreen extends StatefulWidget {
   const WardriveScreen({super.key});
@@ -19,6 +20,7 @@ class WardriveScreen extends StatefulWidget {
 class _WardriveScreenState extends State<WardriveScreen> {
   static bool topo = false; // remembered while the app is running
   static double squareSize = 200;
+  static bool colourBlind = false;
   final rec = HikeRecorder.instance;
   final map = MapController();
   bool follow = true, ready = false;
@@ -66,11 +68,12 @@ class _WardriveScreenState extends State<WardriveScreen> {
       final south = row * latStep, north = south + latStep;
       final west = col * lonStep(row), east = west + lonStep(row);
       final rate = e.value.where((p) => p.snr != null).length / e.value.length;
+      // Colour-blind set: black = none, yellow = some, blue = most.
       final color = rate == 0
-          ? Colors.red
+          ? (colourBlind ? Colors.black : Colors.red)
           : rate < 0.67
-          ? Colors.orange
-          : Colors.green;
+          ? (colourBlind ? const Color(0xFFF0E442) : Colors.orange)
+          : (colourBlind ? const Color(0xFF0072B2) : Colors.green);
       return Polygon(
         points: [
           LatLng(south, west),
@@ -127,8 +130,21 @@ class _WardriveScreenState extends State<WardriveScreen> {
           );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Track & Wardrive'),
+        title: const Text('Wardrive'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.cell_tower),
+            tooltip: 'Predicted coverage',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => CoverageScreen(start: here)),
+            ),
+          ),
+          IconButton(
+            icon: Icon(colourBlind ? Icons.visibility : Icons.palette),
+            tooltip: 'Colour-blind square colours',
+            onPressed: () => setState(() => colourBlind = !colourBlind),
+          ),
           IconButton(
             icon: const Icon(Icons.folder_open),
             onPressed: rec.recording ? null : _openSaved,

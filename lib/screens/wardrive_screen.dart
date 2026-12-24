@@ -27,6 +27,7 @@ class _WardriveScreenState extends State<WardriveScreen> {
   void initState() {
     super.initState();
     rec.addListener(_update);
+    unawaited(rec.loadHistory());
     clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (rec.recording) setState(() {});
     });
@@ -54,7 +55,7 @@ class _WardriveScreenState extends State<WardriveScreen> {
     final cells = <(int, int), List<Ping>>{};
     double lonStep(int row) =>
         latStep / math.cos((row + 0.5) * latStep * math.pi / 180);
-    for (final p in rec.pings) {
+    for (final p in rec.history) {
       final row = (p.at.latitude / latStep).floor();
       final col = (p.at.longitude / lonStep(row)).floor();
       cells.putIfAbsent((row, col), () => []).add(p);

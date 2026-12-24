@@ -12,6 +12,7 @@ import 'package:meshcore_open/widgets/app_bar.dart';
 import 'package:provider/provider.dart';
 
 import '../connector/meshcore_connector.dart';
+import 'wardrive_screen.dart';
 import '../connector/meshcore_protocol.dart';
 import '../l10n/l10n.dart';
 import '../models/app_settings.dart';
@@ -751,6 +752,15 @@ class _MapScreenState extends State<MapScreen> with DisconnectNavigationMixin {
               actions: [
                 PopupMenuButton(
                   itemBuilder: (context) => [
+                    PopupMenuItem(
+                      onTap: () => Navigator.push(
+                        this.context,
+                        MaterialPageRoute(
+                          builder: (_) => const WardriveScreen(),
+                        ),
+                      ),
+                      child: const Text('Track & Wardrive'),
+                    ),
                     if (!_isBuildingPathTrace &&
                         connector.selfLatitude != null &&
                         connector.selfLongitude != null)

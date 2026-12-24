@@ -18,6 +18,7 @@ class WardriveScreen extends StatefulWidget {
 
 class _WardriveScreenState extends State<WardriveScreen> {
   static bool topo = false; // remembered while the app is running
+  static double squareSize = 200;
   final rec = HikeRecorder.instance;
   final map = MapController();
   bool follow = true, ready = false;
@@ -49,9 +50,9 @@ class _WardriveScreenState extends State<WardriveScreen> {
     }
   }
 
-  /// Groups pings into roughly 200 m squares, coloured by reply rate.
+  /// Groups pings into squares of the chosen size, coloured by reply rate.
   List<Polygon> _squares() {
-    const latStep = 0.0018;
+    final latStep = squareSize / 111320; // metres to degrees
     final cells = <(int, int), List<Ping>>{};
     double lonStep(int row) =>
         latStep / math.cos((row + 0.5) * latStep * math.pi / 180);
@@ -245,6 +246,22 @@ class _WardriveScreenState extends State<WardriveScreen> {
                         DropdownMenuItem(value: m, child: Text('${m.round()} m')),
                     ],
                     onChanged: (m) => rec.setPingEvery(m!),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Square size')),
+                  DropdownButton<double>(
+                    value: squareSize,
+                    items: [
+                      for (final m in const [50.0, 100.0, 200.0, 500.0, 1000.0])
+                        DropdownMenuItem(value: m, child: Text('${m.round()} m')),
+                    ],
+                    onChanged: (m) => setState(() => squareSize = m!),
                   ),
                 ],
               ),

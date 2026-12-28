@@ -15,6 +15,7 @@ import 'connector/meshcore_connector.dart';
 import 'helpers/message_url_image_helper.dart';
 import 'models/image_codec_support.dart';
 import 'screens/scanner_screen.dart';
+import 'services/family_tracking_service.dart';
 import 'services/image_chunk_transport.dart';
 import 'services/image_codec_service.dart';
 import 'services/image_codec_settings_store.dart';
@@ -459,6 +460,11 @@ class _MeshCoreAppState extends State<MeshCoreApp> with WidgetsBindingObserver {
     final storage = widget.storage;
     return MultiProvider(
       providers: [
+        // Not lazy: sharing must run before any family screen is opened.
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (_) => FamilyTrackingService(connector),
+        ),
         ChangeNotifierProvider.value(value: connector),
         ChangeNotifierProvider.value(value: widget.retryService),
         ChangeNotifierProvider.value(value: widget.pathHistoryService),

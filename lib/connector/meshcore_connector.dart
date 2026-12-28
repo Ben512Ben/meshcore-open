@@ -16,6 +16,7 @@ import '../models/contact.dart';
 import '../models/message.dart';
 import '../models/path_selection.dart';
 import '../models/translation_support.dart';
+import '../helpers/location_message.dart';
 import '../helpers/reaction_helper.dart';
 import '../helpers/channel_resend_coverage.dart';
 import '../helpers/cyr2lat.dart';
@@ -470,6 +471,10 @@ class MeshCoreConnector extends ChangeNotifier {
   double get _initialRouteWeight =>
       _appSettingsService?.settings.initialRouteWeight ?? 1.0;
   BackgroundService? _backgroundService;
+
+  /// [Channel.storageId] whose location updates stay out of chat, unread
+  /// counts and notifications. Set by FamilyTrackingService.
+  String? familyChannelId;
   final NotificationService _notificationService = NotificationService();
   BleDebugLogService? _bleDebugLogService;
   AppDebugLogService? _appDebugLogService;
@@ -1012,6 +1017,53 @@ class MeshCoreConnector extends ChangeNotifier {
 
   List<ChannelMessage> getChannelMessages(Channel channel) {
     return _channelMessages[_canonicalSlot(channel.index)] ?? [];
+  }
+
+  bool isHiddenLocationMessage(ChannelMessage message) {
+    final slot = message.channelIndex;
+    return familyChannelId != null &&
+        slot != null &&
+        channelIdForSlot(slot) == familyChannelId &&
+        parseLocationMessage(message.text) != null;
+  }
+
+  /// Newest message of [channel] that chat shows.
+  ChannelMessage? latestVisibleChannelMessage(Channel channel) {
+    for (final message in getChannelMessages(channel).reversed) {
+      if (!isHiddenLocationMessage(message)) return message;
+    }
+    return null;
+  }
+
+  /// Reads the radio's own position from SELF_INFO, in millionths of a
+  /// degree. Local to the companion link; nothing is sent over LoRa. Returns
+  /// null during a contact sync (APP_START would abort it) or on no reply.
+  Future<({int latitude, int longitude})?> readDeviceLocation({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (!isConnected || _isLoadingContacts) return null;
+    final completer = Completer<({int latitude, int longitude})?>();
+    final subscription = receivedFrames.listen((frame) {
+      if (completer.isCompleted ||
+          frame.length < 44 ||
+          frame[0] != respCodeSelfInfo) {
+        return;
+      }
+      final reader = BufferReader(frame)..skipBytes(36);
+      final latitude = reader.readInt32LE();
+      final longitude = reader.readInt32LE();
+      completer.complete((latitude: latitude, longitude: longitude));
+    });
+    final timer = Timer(timeout, () {
+      if (!completer.isCompleted) completer.complete(null);
+    });
+    try {
+      await _sendAppStart();
+      return await completer.future;
+    } finally {
+      timer.cancel();
+      await subscription.cancel();
+    }
   }
 
   Future<void> deleteChannelMessage(ChannelMessage message) async {
@@ -2098,6 +2150,7 @@ class MeshCoreConnector extends ChangeNotifier {
     ChannelMessage message, {
     bool manualTranslation = false,
   }) async {
+    if (isHiddenLocationMessage(message)) return null;
     try {
       if (message.translatedText?.trim().isNotEmpty == true ||
           (!manualTranslation &&
@@ -4852,6 +4905,7 @@ class MeshCoreConnector extends ChangeNotifier {
     String? translationModelId,
     String? region,
     ChannelMessage? replyTo,
+    bool allowResend = true,
   }) async {
     if (!isConnected || text.isEmpty) return;
     final sendScope = region ?? _channelSendScope(channel.index);
@@ -4957,7 +5011,9 @@ class MeshCoreConnector extends ChangeNotifier {
     }
 
     final settings = _appSettingsService?.settings;
-    if (settings != null && settings.channelMinHopsEnabled) {
+    if (allowResend &&
+        settings != null &&
+        settings.channelMinHopsEnabled) {
       unawaited(
         _resendUntilMinHops(
           message.messageId,
@@ -7562,7 +7618,9 @@ class MeshCoreConnector extends ChangeNotifier {
   String prepareChannelOutboundText(int channelIndex, String text) {
     final trimmed = text.trim();
     final isStructuredPayload =
-        trimmed.startsWith('g:') || trimmed.startsWith('m:');
+        trimmed.startsWith('g:') ||
+        trimmed.startsWith('m:') ||
+        trimmed.startsWith(locationMessagePrefix);
     if (!isStructuredPayload) {
       if (isChannelSmazEnabled(channelIndex)) {
         return Smaz.encodeIfSmaller(text);
@@ -7598,6 +7656,7 @@ class MeshCoreConnector extends ChangeNotifier {
     TranslationResult? translationResult,
   }) {
     if (message.isOutgoing || _appSettingsService == null) return;
+    if (isHiddenLocationMessage(message)) return;
     final channelIndex = message.channelIndex;
     if (channelIndex == null) return;
 
@@ -8129,6 +8188,7 @@ class MeshCoreConnector extends ChangeNotifier {
       );
       return;
     }
+    if (isHiddenLocationMessage(message)) return;
     final channelIndex = message.channelIndex;
     if (channelIndex == null) {
       _appDebugLogService?.info(

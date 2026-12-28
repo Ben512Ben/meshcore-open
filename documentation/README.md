@@ -63,3 +63,4 @@ MeshCore Open connects to MeshCore LoRa mesh radios over BLE, USB, or TCP. Once 
 ## Keeping documentation current
 
 When changing a feature, update its access steps, defaults, platform/firmware requirements, failure states, and screenshots. Keep binary framing details in the protocol reference and implementation links. See [contribution guidelines](../CONTRIBUTING.md).
+20. [Family Tracking](family-tracking.md) - Sharing radio GPS on a private channel, family map, limitations, and test plan

@@ -6853,4 +6853,101 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get holidayGreeting_newYear =>
       'С Новым годом|С Новым годом!|С Новым годом всех|С наступающим Новым годом|Счастливого Нового года|Happy New Year';
+
+  @override
+  String get family_title => 'Family map';
+
+  @override
+  String get family_useChannel => 'Use for family tracking';
+
+  @override
+  String get family_share => 'Share my location';
+
+  @override
+  String get family_shareHint => 'Uses the radio\'s GPS. Everyone with this channel\'s key can read it.';
+
+  @override
+  String get family_interval => 'Update interval';
+
+  @override
+  String family_minutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String get family_trail => 'Trail history';
+
+  @override
+  String family_hours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get family_all => 'All';
+
+  @override
+  String get family_clear => 'Clear trails';
+
+  @override
+  String get family_battery => 'Battery optimisation settings';
+
+  @override
+  String get family_showMap => 'Show map';
+
+  @override
+  String get family_showChat => 'Show messages';
+
+  @override
+  String get family_empty => 'No locations received yet';
+
+  @override
+  String get family_fitAll => 'Show everyone';
+
+  @override
+  String family_you(String name) {
+    return '$name (you)';
+  }
+
+  @override
+  String family_lastUpdate(String time) {
+    return 'Last update $time';
+  }
+
+  @override
+  String family_points(int count) {
+    return '$count trail points';
+  }
+
+  @override
+  String get family_unverified => 'The name is set by the sender and is not verified.';
+
+  @override
+  String get family_statusOff => 'Not sharing your location';
+
+  @override
+  String get family_statusWaiting => 'Waiting for radio';
+
+  @override
+  String get family_statusChannel => 'Family channel is not on this radio';
+
+  @override
+  String get family_statusNoGps => 'This radio reports no GPS';
+
+  @override
+  String get family_statusGpsOff => 'Radio GPS is off. Turn it on in Settings.';
+
+  @override
+  String get family_statusAcquiring => 'Checking radio GPS…';
+
+  @override
+  String get family_statusNoFix => 'No fresh GPS reading, nothing sent';
+
+  @override
+  String get family_statusUnmoved => 'Not moved, nothing sent';
+
+  @override
+  String get family_statusSent => 'Location sent';
+
+  @override
+  String get family_statusFailed => 'Send failed, will try again next interval';
 }

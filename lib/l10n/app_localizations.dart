@@ -11472,6 +11472,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Happy New Year|Happy New Year\'s'**
   String get holidayGreeting_newYear;
+
+  /// No description provided for @family_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Family map'**
+  String get family_title;
+
+  /// No description provided for @family_useChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Use for family tracking'**
+  String get family_useChannel;
+
+  /// No description provided for @family_share.
+  ///
+  /// In en, this message translates to:
+  /// **'Share my location'**
+  String get family_share;
+
+  /// No description provided for @family_shareHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the radio\'s GPS. Everyone with this channel\'s key can read it.'**
+  String get family_shareHint;
+
+  /// No description provided for @family_interval.
+  ///
+  /// In en, this message translates to:
+  /// **'Update interval'**
+  String get family_interval;
+
+  /// No description provided for @family_minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'$count min'**
+  String family_minutes(int count);
+
+  /// No description provided for @family_trail.
+  ///
+  /// In en, this message translates to:
+  /// **'Trail history'**
+  String get family_trail;
+
+  /// No description provided for @family_hours.
+  ///
+  /// In en, this message translates to:
+  /// **'$count h'**
+  String family_hours(int count);
+
+  /// No description provided for @family_all.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get family_all;
+
+  /// No description provided for @family_clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear trails'**
+  String get family_clear;
+
+  /// No description provided for @family_battery.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery optimisation settings'**
+  String get family_battery;
+
+  /// No description provided for @family_showMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Show map'**
+  String get family_showMap;
+
+  /// No description provided for @family_showChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Show messages'**
+  String get family_showChat;
+
+  /// No description provided for @family_empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No locations received yet'**
+  String get family_empty;
+
+  /// No description provided for @family_fitAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show everyone'**
+  String get family_fitAll;
+
+  /// No description provided for @family_you.
+  ///
+  /// In en, this message translates to:
+  /// **'$name (you)'**
+  String family_you(String name);
+
+  /// No description provided for @family_lastUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Last update $time'**
+  String family_lastUpdate(String time);
+
+  /// No description provided for @family_points.
+  ///
+  /// In en, this message translates to:
+  /// **'$count trail points'**
+  String family_points(int count);
+
+  /// No description provided for @family_unverified.
+  ///
+  /// In en, this message translates to:
+  /// **'The name is set by the sender and is not verified.'**
+  String get family_unverified;
+
+  /// No description provided for @family_statusOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sharing your location'**
+  String get family_statusOff;
+
+  /// No description provided for @family_statusWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for radio'**
+  String get family_statusWaiting;
+
+  /// No description provided for @family_statusChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Family channel is not on this radio'**
+  String get family_statusChannel;
+
+  /// No description provided for @family_statusNoGps.
+  ///
+  /// In en, this message translates to:
+  /// **'This radio reports no GPS'**
+  String get family_statusNoGps;
+
+  /// No description provided for @family_statusGpsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio GPS is off. Turn it on in Settings.'**
+  String get family_statusGpsOff;
+
+  /// No description provided for @family_statusAcquiring.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking radio GPS…'**
+  String get family_statusAcquiring;
+
+  /// No description provided for @family_statusNoFix.
+  ///
+  /// In en, this message translates to:
+  /// **'No fresh GPS reading, nothing sent'**
+  String get family_statusNoFix;
+
+  /// No description provided for @family_statusUnmoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Not moved, nothing sent'**
+  String get family_statusUnmoved;
+
+  /// No description provided for @family_statusSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Location sent'**
+  String get family_statusSent;
+
+  /// No description provided for @family_statusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Send failed, will try again next interval'**
+  String get family_statusFailed;
 }
 
 class _AppLocalizationsDelegate

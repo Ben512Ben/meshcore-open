@@ -427,8 +427,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     }
 
     // Last message preview
-    final messages = connector.getChannelMessages(channel);
-    final lastMessage = messages.isNotEmpty ? messages.last : null;
+    final lastMessage = connector.latestVisibleChannelMessage(channel);
     final lastMessageText = lastMessage?.text ?? '';
     final lastPreview =
         lastMessageText.isNotEmpty &&
@@ -774,14 +773,12 @@ class _ChannelsScreenState extends State<ChannelsScreen>
         break;
       case ChannelSortOption.latestMessages:
         filtered.sort((a, b) {
-          final aMessages = connector.getChannelMessages(a);
-          final bMessages = connector.getChannelMessages(b);
-          final aLast = aMessages.isEmpty
-              ? DateTime(1970)
-              : aMessages.last.timestamp;
-          final bLast = bMessages.isEmpty
-              ? DateTime(1970)
-              : bMessages.last.timestamp;
+          final aLast =
+              connector.latestVisibleChannelMessage(a)?.timestamp ??
+              DateTime(1970);
+          final bLast =
+              connector.latestVisibleChannelMessage(b)?.timestamp ??
+              DateTime(1970);
           final timeCompare = bLast.compareTo(aLast);
           if (timeCompare != 0) return timeCompare;
           return compareByName(a, b);

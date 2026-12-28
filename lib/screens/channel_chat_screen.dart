@@ -69,6 +69,9 @@ import '../utils/share_origin.dart';
 import '../services/chat_background_service.dart';
 import '../widgets/chat_background.dart';
 import '../widgets/holiday_animations.dart';
+import '../services/family_tracking_service.dart';
+import '../widgets/family_map_view.dart';
+import '../widgets/family_settings_sheet.dart';
 
 class ChannelChatScreen extends StatefulWidget {
   final Channel channel;
@@ -96,6 +99,11 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final CommunityPskIndex _communityIndex = CommunityPskIndex();
   final Map<String, GlobalKey> _messageKeys = {};
   bool _isLoadingOlder = false;
+  bool _noMoreOlder = false;
+
+  /// The family channel opens on the map; this switches to the messages.
+  bool _showMap = true;
+  bool? _mapWasShown;
   bool _communitiesLoaded = false;
 
   /// Per-screen image-id allocator. The id is 8 bits and the reassembly key also
@@ -129,7 +137,8 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
       final settings = context.read<AppSettingsService>().settings;
       final idx = widget.channel.index;
       final unread = widget.initialUnreadCount;
-      final messages = connector.getChannelMessages(widget.channel);
+      final messages = _visibleMessages(connector);
+      final mapShown = _showMap && _isFamilyChannel(context);
       _loadCommunities();
       ChannelMessage? anchor;
       if (unread > 0) {
@@ -138,9 +147,10 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
       setState(() {
         if (anchor != null) _unreadDividerMessageId = anchor.messageId;
       });
-      connector.setActiveChannel(idx);
+      // Messages hidden behind the map stay unread.
+      connector.setActiveChannel(mapShown ? null : idx);
       _connector = connector;
-      if (anchor != null && settings.jumpToOldestUnread) {
+      if (!mapShown && anchor != null && settings.jumpToOldestUnread) {
         _channelSkipNextBottomSnap = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -205,11 +215,46 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     setState(() => _isLoadingOlder = true);
 
     final connector = context.read<MeshCoreConnector>();
-    await connector.loadOlderChannelMessages(widget.channel.index);
+    final older = await connector.loadOlderChannelMessages(
+      widget.channel.index,
+    );
+    _noMoreOlder = older.isEmpty;
 
     if (mounted) {
       setState(() => _isLoadingOlder = false);
     }
+  }
+
+  bool _isFamilyChannel(BuildContext context, {bool listen = false}) {
+    try {
+      return Provider.of<FamilyTrackingService>(
+        context,
+        listen: listen,
+      ).isFamilyChannel(widget.channel);
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
+  List<ChannelMessage> _visibleMessages(MeshCoreConnector connector) {
+    final all = connector.getChannelMessages(widget.channel);
+    if (!all.any(connector.isHiddenLocationMessage)) return all;
+    return [
+      for (final m in all)
+        if (!connector.isHiddenLocationMessage(m)) m,
+    ];
+  }
+
+  /// Keeps unread tracking in step with what is on screen: messages count as
+  /// read only while the chat, not the map, is showing.
+  void _syncActiveChannel(bool showMap) {
+    final previous = _mapWasShown;
+    _mapWasShown = showMap;
+    if (previous == null || previous == showMap) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _connector?.setActiveChannel(showMap ? null : widget.channel.index);
+    });
   }
 
   @override
@@ -337,6 +382,9 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isFamily = _isFamilyChannel(context, listen: true);
+    final showMap = isFamily && _showMap;
+    _syncActiveChannel(showMap);
     return Scaffold(
       appBar: AppBar(
         title: GestureDetector(
@@ -412,6 +460,25 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
         centerTitle: false,
         bottom: const SyncProgressAppBarBottom(),
         actions: [
+          if (isFamily)
+            IconButton(
+              tooltip: showMap
+                  ? context.l10n.family_showChat
+                  : context.l10n.family_showMap,
+              icon: showMap
+                  ? Badge(
+                      isLabelVisible: context.select<MeshCoreConnector, bool>(
+                        (c) => c.channels.any(
+                          (ch) =>
+                              ch.index == widget.channel.index &&
+                              ch.unreadCount > 0,
+                        ),
+                      ),
+                      child: const Icon(Icons.chat),
+                    )
+                  : const Icon(Icons.map),
+              onPressed: () => setState(() => _showMap = !showMap),
+            ),
           Consumer<AppSettingsService>(
             builder: (context, settings, _) {
               final muteKey = widget.channel.muteKey;
@@ -445,6 +512,8 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                   context,
                   ChatBackgroundService.channelKey(widget.channel),
                 );
+              } else if (value == 'family') {
+                showFamilySettingsSheet(context, widget.channel);
               } else if (value == 'clearChat') {
                 _confirmClearChat();
               }
@@ -452,6 +521,17 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
             // Region lives here (and on a tap of the title) so the channel
             // name keeps its room in the app bar.
             itemBuilder: (context) => [
+              if (widget.channel.isPrivateChannel)
+                PopupMenuItem(
+                  value: 'family',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.family_restroom, size: 20),
+                      const SizedBox(width: 12),
+                      Text(context.l10n.family_title),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 value: 'region',
                 child: Row(
@@ -497,7 +577,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: Column(
+        child: showMap ? FamilyMapView(channel: widget.channel) : Column(
           children: [
             Expanded(
               child: ChatBackdrop(
@@ -505,9 +585,17 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 chatKey: ChatBackgroundService.channelKey(widget.channel),
                 child: Consumer<MeshCoreConnector>(
                   builder: (context, connector, child) {
-                    final messages = connector.getChannelMessages(
-                      widget.channel,
-                    );
+                    final messages = _visibleMessages(connector);
+                    // Location updates can fill the loaded window; page
+                    // back until there is enough chat to scroll.
+                    if (isFamily &&
+                        messages.length < 20 &&
+                        !_noMoreOlder &&
+                        !_isLoadingOlder) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && !_noMoreOlder) _loadOlderMessages();
+                      });
+                    }
                     final newest = messages.isEmpty ? null : messages.last;
                     _holidayWatcher.onNewest(
                       context,
@@ -653,7 +741,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
 
   void _markAsUnread(ChannelMessage message) {
     final connector = context.read<MeshCoreConnector>();
-    final messages = connector.getChannelMessages(widget.channel);
+    final messages = _visibleMessages(connector);
     var count = 0;
     var found = false;
     for (final m in messages) {

@@ -76,8 +76,10 @@ void main() {
     const jitter = (latitude: -28123458, longitude: 153456789);
     const far = (latitude: -28125000, longitude: 153456789);
     const far2 = (latitude: -28125001, longitude: 153456789);
-    // Frozen position: stale, saved or hand-entered.
-    expect(_decide(far, far, 120), PublishDecision.noFreshFix);
+    // Moved, then stopped before the two readings.
+    expect(_decide(far, far, 5), PublishDecision.publish);
+    // Frozen where it was last sent from.
+    expect(_decide(same, same, 120), PublishDecision.noFreshFix);
     expect(_decide(same, jitter, 5), PublishDecision.unmoved);
     expect(_decide(same, jitter, 31), PublishDecision.publish);
     expect(_decide(far2, far, 5), PublishDecision.publish);

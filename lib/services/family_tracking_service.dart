@@ -54,6 +54,18 @@ class FamilyTrackingService extends ChangeNotifier {
   FamilyTrackingConfig get config => _config;
   FamilyTrackingStatus get status => _status;
 
+  /// The radio's position at the last read, whether or not it was sent.
+  PositionE6? get lastReading => _lastReading;
+  DateTime? get lastReadingAt => _lastReadingAt;
+  PositionE6? _lastReading;
+  DateTime? _lastReadingAt;
+
+  void _recordReading(PositionE6 reading) {
+    _lastReading = reading;
+    _lastReadingAt = DateTime.now();
+    if (!_disposed) notifyListeners();
+  }
+
   bool isFamilyChannel(Channel channel) =>
       _config.channelId != null && channel.storageId == _config.channelId;
 
@@ -98,6 +110,8 @@ class FamilyTrackingService extends ChangeNotifier {
     final key = _connector.selfPublicKeyHex;
     if (key.length < 10 || key == _radioKey) return;
     _radioKey = key;
+    _lastReading = null;
+    _lastReadingAt = null;
     _config = _store.load(key);
     _connector.familyChannelId = _config.channelId;
     _generation++;
@@ -167,12 +181,23 @@ class FamilyTrackingService extends ChangeNotifier {
         _disposed || generation != _generation || _blocker() != null;
 
     _setStatus(FamilyTrackingStatus.acquiring);
+    // A slow GPS refresh (the app defaults to 15 minutes) leaves the radio
+    // reporting an old position, so cap it while sharing. 60 s is the lowest
+    // value the Location settings accept.
+    final refresh = int.tryParse(
+      _connector.currentCustomVars?['gps_interval'] ?? '',
+    );
+    if (refresh != null && refresh > 60) {
+      await _connector.setCustomVar('gps_interval:60');
+      if (abandoned()) return;
+    }
     final probe = await _connector.readDeviceLocation();
     if (probe == null) {
       _nextAttempt = start.add(const Duration(minutes: 1));
       return;
     }
     if (abandoned()) return;
+    _recordReading(probe);
 
     // Wait long enough for the radio to refresh its position at least once.
     final gpsSeconds =
@@ -187,6 +212,7 @@ class FamilyTrackingService extends ChangeNotifier {
     }
     if (abandoned()) return;
     final sampledAt = DateTime.now();
+    _recordReading(current);
 
     // Jitter keeps family radios from settling into the same send slot.
     _nextAttempt = start.add(

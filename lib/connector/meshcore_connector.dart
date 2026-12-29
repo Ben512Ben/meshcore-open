@@ -1035,37 +1035,6 @@ class MeshCoreConnector extends ChangeNotifier {
     return null;
   }
 
-  /// Reads the radio's own position from SELF_INFO, in millionths of a
-  /// degree. Local to the companion link; nothing is sent over LoRa. Returns
-  /// null during a contact sync (APP_START would abort it) or on no reply.
-  Future<({int latitude, int longitude})?> readDeviceLocation({
-    Duration timeout = const Duration(seconds: 5),
-  }) async {
-    if (!isConnected || _isLoadingContacts) return null;
-    final completer = Completer<({int latitude, int longitude})?>();
-    final subscription = receivedFrames.listen((frame) {
-      if (completer.isCompleted ||
-          frame.length < 44 ||
-          frame[0] != respCodeSelfInfo) {
-        return;
-      }
-      final reader = BufferReader(frame)..skipBytes(36);
-      final latitude = reader.readInt32LE();
-      final longitude = reader.readInt32LE();
-      completer.complete((latitude: latitude, longitude: longitude));
-    });
-    final timer = Timer(timeout, () {
-      if (!completer.isCompleted) completer.complete(null);
-    });
-    try {
-      await _sendAppStart();
-      return await completer.future;
-    } finally {
-      timer.cancel();
-      await subscription.cancel();
-    }
-  }
-
   Future<void> deleteChannelMessage(ChannelMessage message) async {
     final channelIndex = message.channelIndex;
     if (channelIndex == null) return;

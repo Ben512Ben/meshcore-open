@@ -163,6 +163,13 @@ class _FamilyMapViewState extends State<FamilyMapView> {
             family.config.share ? Icons.location_on : Icons.location_off,
           ),
           title: Text(familyStatusText(context, family.status)),
+          subtitle: family.lastReading == null
+              ? null
+              : Text(
+                  'GPS ${(family.lastReading!.latitude / 1e6).toStringAsFixed(5)}, '
+                  '${(family.lastReading!.longitude / 1e6).toStringAsFixed(5)}'
+                  ' · ${_timeLabel(context, family.lastReadingAt!)}',
+                ),
           trailing: const Icon(Icons.tune),
           onTap: () => showFamilySettingsSheet(context, widget.channel),
         ),

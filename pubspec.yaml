@@ -56,6 +56,7 @@ dependencies:
   cached_network_image: ^3.4.1
   flutter_cache_manager: ^3.4.5
   flutter_foreground_task: ^9.2.0
+  geolocator: ^14.0.2     # Phone GPS for family tracking
   characters: ^1.4.0
   package_info_plus: ^10.2.2
   mobile_scanner: ^7.4.2  # QR/barcode scanning

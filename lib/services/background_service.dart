@@ -70,6 +70,18 @@ class BackgroundService {
     return AppLocalizations.delegate.load(match);
   }
 
+  /// Asks for notifications and unrestricted battery use, if not yet given.
+  static Future<void> requestTrackingPermissions() async {
+    if (!PlatformInfo.isAndroid) return;
+    if (await FlutterForegroundTask.checkNotificationPermission() !=
+        NotificationPermission.granted) {
+      await FlutterForegroundTask.requestNotificationPermission();
+    }
+    if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+    }
+  }
+
   static Future<void> openBatteryOptimizationSettings() async {
     if (!PlatformInfo.isAndroid) return;
     await FlutterForegroundTask.openIgnoreBatteryOptimizationSettings();

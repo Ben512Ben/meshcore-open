@@ -21,14 +21,25 @@ enum MapRasterSourcePreset {
   outdoorsDark('outdoors_dark'),
   outdoorsDarkHC('outdoors_darkHC'),
   osmBrightDark('osm_bright_dark'),
-  osmBrightDarkHC('osm_bright_darkHC');
+  osmBrightDarkHC('osm_bright_darkHC'),
+  openTopo('open_topo');
 
   const MapRasterSourcePreset(this.id);
 
   final String id;
 
+  /// The styles offered: only those that need no API key. A saved keyed
+  /// style falls back to [osmAuto].
+  static const List<MapRasterSourcePreset> selectable = [
+    osmAuto,
+    osmStandard,
+    osmDark,
+    osmDarkHC,
+    openTopo,
+  ];
+
   static MapRasterSourcePreset fromId(String id) {
-    for (final value in values) {
+    for (final value in selectable) {
       if (value.id == id) return value;
     }
     return MapRasterSourcePreset.osmAuto;
@@ -174,8 +185,16 @@ class MapRasterSourceCatalog {
         allowsBulkDownload: true,
       );
 
+  static const MapRasterSourceDefinition openTopo = MapRasterSourceDefinition(
+    id: 'open_topo',
+    label: 'OpenTopoMap',
+    description: 'Contours and terrain from opentopomap.org',
+  );
+
   static MapRasterSourceDefinition fromPreset(MapRasterSourcePreset preset) {
     switch (preset) {
+      case MapRasterSourcePreset.openTopo:
+        return openTopo;
       case MapRasterSourcePreset.osmAuto:
         return osmAuto;
       case MapRasterSourcePreset.osmStandard:
@@ -404,6 +423,7 @@ class MapTileCacheService extends ChangeNotifier {
         return true;
       case MapRasterSourcePreset.osmAuto:
         return brightness == Brightness.dark;
+      case MapRasterSourcePreset.openTopo:
       case MapRasterSourcePreset.osmStandard:
       case MapRasterSourcePreset.stamenTerrain:
       case MapRasterSourcePreset.alidadeSmoothDark:
@@ -428,6 +448,7 @@ class MapTileCacheService extends ChangeNotifier {
       case MapRasterSourcePreset.outdoorsDark:
       case MapRasterSourcePreset.osmBright:
       case MapRasterSourcePreset.osmBrightDark:
+      case MapRasterSourcePreset.openTopo:
         return false;
     }
   }
@@ -490,6 +511,8 @@ class MapTileCacheService extends ChangeNotifier {
       tileBuilder: tileBuilder,
       userAgentPackageName: userAgentPackageName,
       maxZoom: 19,
+      // OpenTopoMap has no tiles beyond 17; they are scaled up instead.
+      maxNativeZoom: source.id == MapRasterSourceCatalog.openTopo.id ? 17 : 19,
     );
 
     final shouldApplyDarkFilter = shouldApplyDarkFilterForSettings(
@@ -554,11 +577,14 @@ class MapTileCacheService extends ChangeNotifier {
   ) {
     final activeSource = source;
     if (!activeSource.isStadia) {
+      final host = activeSource.id == MapRasterSourceCatalog.openTopo.id
+          ? 'tile.opentopomap.org'
+          : 'tile.openstreetmap.org';
       return tiles
           .where(
             (tile) =>
                 tile.sourceId == MapRasterSourceCatalog.osmStandard.id &&
-                tile.host == 'tile.openstreetmap.org',
+                tile.host == host,
           )
           .toList();
     }
@@ -768,6 +794,9 @@ class MapTileCacheService extends ChangeNotifier {
 
   String _buildUrlTemplate(AppSettings settings) {
     final source = MapRasterSourceCatalog.fromSettings(settings);
+    if (source.id == MapRasterSourceCatalog.openTopo.id) {
+      return 'https://tile.opentopomap.org/{z}/{x}/{y}.png';
+    }
     if (!source.isStadia) {
       return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
     }

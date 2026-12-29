@@ -1251,7 +1251,7 @@ class AppSettingsScreen extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final preset in MapRasterSourcePreset.values)
+                      for (final preset in MapRasterSourcePreset.selectable)
                         Builder(
                           builder: (context) {
                             final option = MapRasterSourceCatalog.fromPreset(

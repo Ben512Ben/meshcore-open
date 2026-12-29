@@ -90,9 +90,9 @@ void main() {
   });
 
   group('settings JSON', () {
-    test('auto switch defaults to true', () {
-      expect(AppSettings().holidayAutoSwitch, isTrue);
-      expect(AppSettings.fromJson({}).holidayAutoSwitch, isTrue);
+    test('auto switch defaults to false', () {
+      expect(AppSettings().holidayAutoSwitch, isFalse);
+      expect(AppSettings.fromJson({}).holidayAutoSwitch, isFalse);
       expect(AppSettings().holidayThemeDismissed, isNull);
     });
 

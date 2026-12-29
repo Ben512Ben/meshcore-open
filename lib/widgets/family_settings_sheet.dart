@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../models/channel.dart';
 import '../services/background_service.dart';
 import '../services/family_tracking_service.dart';
+import '../services/phone_location.dart';
 import '../utils/platform_info.dart';
 
 String familyStatusText(BuildContext context, FamilyTrackingStatus status) {
@@ -15,14 +17,61 @@ String familyStatusText(BuildContext context, FamilyTrackingStatus status) {
     FamilyTrackingStatus.off => l10n.family_statusOff,
     FamilyTrackingStatus.waitingForRadio => l10n.family_statusWaiting,
     FamilyTrackingStatus.channelMissing => l10n.family_statusChannel,
-    FamilyTrackingStatus.noGps => l10n.family_statusNoGps,
-    FamilyTrackingStatus.gpsOff => l10n.family_statusGpsOff,
-    FamilyTrackingStatus.acquiring => l10n.family_statusAcquiring,
-    FamilyTrackingStatus.noFreshFix => l10n.family_statusNoFix,
+    FamilyTrackingStatus.noPermission => l10n.family_statusNoPermission,
+    FamilyTrackingStatus.locationOff => l10n.family_statusLocationOff,
+    FamilyTrackingStatus.approximate => l10n.family_statusApproximate,
+    FamilyTrackingStatus.waitingForFix => l10n.family_statusWaitingFix,
+    FamilyTrackingStatus.waitingHeard => l10n.family_statusWaitingHeard,
+    FamilyTrackingStatus.heard => l10n.family_statusHeard,
     FamilyTrackingStatus.unmoved => l10n.family_statusUnmoved,
-    FamilyTrackingStatus.sent => l10n.family_statusSent,
+    FamilyTrackingStatus.gaveUp => l10n.family_statusGaveUp,
     FamilyTrackingStatus.sendFailed => l10n.family_statusFailed,
   };
+}
+
+/// Gets the permissions sharing needs, then turns it on.
+Future<void> _enableSharing(
+  BuildContext context,
+  FamilyTrackingService family,
+) async {
+  final access = await PhoneLocation.request();
+  if (!context.mounted) return;
+  if (access != PhoneLocationAccess.granted) {
+    final l10n = context.l10n;
+    final (message, open) = switch (access) {
+      PhoneLocationAccess.serviceOff => (
+        l10n.family_statusLocationOff,
+        Geolocator.openLocationSettings,
+      ),
+      PhoneLocationAccess.approximate => (
+        l10n.family_statusApproximate,
+        Geolocator.openAppSettings,
+      ),
+      _ => (l10n.family_statusNoPermission, Geolocator.openAppSettings),
+    };
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.common_cancel),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialog);
+              unawaited(open());
+            },
+            child: Text(l10n.family_openSettings),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+  await BackgroundService.requestTrackingPermissions();
+  await family.setShare(true);
 }
 
 Future<void> showFamilySettingsSheet(BuildContext context, Channel channel) {
@@ -61,7 +110,11 @@ class _FamilySettings extends StatelessWidget {
               title: Text(l10n.family_share),
               subtitle: Text(l10n.family_shareHint),
               value: config.share,
-              onChanged: (value) => unawaited(family.setShare(value)),
+              onChanged: (value) => unawaited(
+                value
+                    ? _enableSharing(context, family)
+                    : family.setShare(false),
+              ),
             ),
             _choice(
               label: l10n.family_interval,

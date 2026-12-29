@@ -16,13 +16,23 @@ ChannelMessage _message(String sender, int secondsAgo) {
   );
 }
 
-PublishDecision _decide(PositionE6 probe, PositionE6 current, int minutesAgo) =>
-    decidePublish(
-      probe: probe,
-      current: current,
-      lastSent: (latitude: -28123456, longitude: 153456789),
-      lastSentAt: _now.subtract(Duration(minutes: minutesAgo)),
-      now: _now,
+const _home = (latitude: -28123456, longitude: 153456789);
+const _away = (latitude: -28125000, longitude: 153456789);
+
+SendRound? _next(SendRound? last, PositionE6 position) => nextSend(
+  last: last,
+  position: position,
+  accuracyMeters: 10,
+  now: _now,
+  interval: const Duration(minutes: 5),
+);
+
+SendRound _round(int minutesAgo, {bool heard = false, int retries = 0}) =>
+    SendRound(
+      anchor: _home,
+      at: _now.subtract(Duration(minutes: minutesAgo)),
+      heard: heard,
+      stillRetries: retries,
     );
 
 void main() {
@@ -71,17 +81,20 @@ void main() {
     expect(member.latest, isNotNull);
   });
 
-  test('publish policy', () {
-    const same = (latitude: -28123456, longitude: 153456789);
-    const jitter = (latitude: -28123458, longitude: 153456789);
-    const far = (latitude: -28125000, longitude: 153456789);
-    const far2 = (latitude: -28125001, longitude: 153456789);
-    // Moved, then stopped before the two readings.
-    expect(_decide(far, far, 5), PublishDecision.publish);
-    // Frozen where it was last sent from.
-    expect(_decide(same, same, 120), PublishDecision.noFreshFix);
-    expect(_decide(same, jitter, 5), PublishDecision.unmoved);
-    expect(_decide(same, jitter, 31), PublishDecision.publish);
-    expect(_decide(far2, far, 5), PublishDecision.publish);
+  test('heard: waits for the interval, then needs movement or heartbeat', () {
+    expect(_next(null, _home), isNotNull);
+    expect(_next(_round(4, heard: true), _away), isNull);
+    expect(_next(_round(5, heard: true), _away), isNotNull);
+    expect(_next(_round(5, heard: true), _home), isNull);
+    expect(_next(_round(30, heard: true), _home), isNotNull);
+  });
+
+  test('unheard: retries each minute, at most five times while still', () {
+    expect(_next(_round(0), _away), isNull);
+    expect(_next(_round(1), _home)!.stillRetries, 1);
+    expect(_next(_round(1, retries: 4), _home)!.stillRetries, 5);
+    expect(_next(_round(1, retries: 5), _home), isNull);
+    expect(_next(_round(1, retries: 5), _away)!.stillRetries, 0);
+    expect(_next(_round(30, retries: 5), _home), isNotNull);
   });
 }

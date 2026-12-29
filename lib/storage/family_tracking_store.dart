@@ -12,8 +12,7 @@ class FamilyTrackingConfig {
   /// Trail length shown on the map; 0 shows all history.
   final int trailHours;
   final DateTime? clearedBefore;
-  final PositionE6? lastSent;
-  final DateTime? lastSentAt;
+  final SendRound? round;
 
   const FamilyTrackingConfig({
     this.channelId,
@@ -21,8 +20,7 @@ class FamilyTrackingConfig {
     this.intervalMinutes = 5,
     this.trailHours = 24,
     this.clearedBefore,
-    this.lastSent,
-    this.lastSentAt,
+    this.round,
   });
 
   FamilyTrackingConfig copyWith({
@@ -30,16 +28,15 @@ class FamilyTrackingConfig {
     int? intervalMinutes,
     int? trailHours,
     DateTime? clearedBefore,
-    PositionE6? lastSent,
-    DateTime? lastSentAt,
+    SendRound? round,
+    bool clearRound = false,
   }) => FamilyTrackingConfig(
     channelId: channelId,
     share: share ?? this.share,
     intervalMinutes: intervalMinutes ?? this.intervalMinutes,
     trailHours: trailHours ?? this.trailHours,
     clearedBefore: clearedBefore ?? this.clearedBefore,
-    lastSent: lastSent ?? this.lastSent,
-    lastSentAt: lastSentAt ?? this.lastSentAt,
+    round: clearRound ? null : round ?? this.round,
   );
 
   Map<String, dynamic> toJson() => {
@@ -48,9 +45,11 @@ class FamilyTrackingConfig {
     'intervalMinutes': intervalMinutes,
     'trailHours': trailHours,
     'clearedBefore': clearedBefore?.millisecondsSinceEpoch,
-    'lastLat': lastSent?.latitude,
-    'lastLon': lastSent?.longitude,
-    'lastSentAt': lastSentAt?.millisecondsSinceEpoch,
+    'lastLat': round?.anchor.latitude,
+    'lastLon': round?.anchor.longitude,
+    'lastSentAt': round?.at.millisecondsSinceEpoch,
+    'heard': round?.heard,
+    'stillRetries': round?.stillRetries,
   };
 
   factory FamilyTrackingConfig.fromJson(Map<String, dynamic> json) {
@@ -58,6 +57,7 @@ class FamilyTrackingConfig {
         ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
     final lat = json['lastLat'];
     final lon = json['lastLon'];
+    final sentAt = time(json['lastSentAt']);
     final interval = json['intervalMinutes'];
     return FamilyTrackingConfig(
       channelId: json['channelId'] as String?,
@@ -65,10 +65,14 @@ class FamilyTrackingConfig {
       intervalMinutes: interval is int && interval >= 1 ? interval : 5,
       trailHours: json['trailHours'] as int? ?? 24,
       clearedBefore: time(json['clearedBefore']),
-      lastSent: lat is int && lon is int
-          ? (latitude: lat, longitude: lon)
+      round: lat is int && lon is int && sentAt != null
+          ? SendRound(
+              anchor: (latitude: lat, longitude: lon),
+              at: sentAt,
+              heard: json['heard'] as bool? ?? false,
+              stillRetries: json['stillRetries'] as int? ?? 0,
+            )
           : null,
-      lastSentAt: time(json['lastSentAt']),
     );
   }
 }

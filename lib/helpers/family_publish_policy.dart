@@ -12,10 +12,10 @@ const double familyMinMoveMeters = 25;
 /// A member who has not moved is re-announced this often.
 const Duration familyHeartbeat = Duration(minutes: 30);
 
-/// The radio reports coordinates with no fix flag or fix time, and keeps
-/// returning the last (or a saved, or a hand-entered) position without a fix.
-/// A live receiver jitters, so a position is only trusted when it changed
-/// between [probe] and [current].
+/// The radio reports coordinates with no fix flag or fix time. A position
+/// [familyMinMoveMeters] or more from the last one sent is taken as new.
+/// Otherwise (and for the first send) it must have changed between [probe]
+/// and [current], so a frozen position is never re-announced.
 PublishDecision decidePublish({
   required PositionE6 probe,
   required PositionE6 current,
@@ -23,19 +23,21 @@ PublishDecision decidePublish({
   required DateTime? lastSentAt,
   required DateTime now,
 }) {
-  if (!isValidCoordinateE6(current.latitude, current.longitude) ||
-      probe == current) {
+  if (!isValidCoordinateE6(current.latitude, current.longitude)) {
     return PublishDecision.noFreshFix;
   }
-  if (lastSent == null || lastSentAt == null) return PublishDecision.publish;
-  if (current == lastSent) return PublishDecision.unmoved;
+  final live = probe != current;
+  if (lastSent == null || lastSentAt == null) {
+    return live ? PublishDecision.publish : PublishDecision.noFreshFix;
+  }
   final moved = const Distance().as(
     LengthUnit.Meter,
     LatLng(lastSent.latitude / 1e6, lastSent.longitude / 1e6),
     LatLng(current.latitude / 1e6, current.longitude / 1e6),
   );
-  if (moved >= familyMinMoveMeters ||
-      now.difference(lastSentAt) >= familyHeartbeat) {
+  if (moved >= familyMinMoveMeters) return PublishDecision.publish;
+  if (!live) return PublishDecision.noFreshFix;
+  if (current != lastSent && now.difference(lastSentAt) >= familyHeartbeat) {
     return PublishDecision.publish;
   }
   return PublishDecision.unmoved;
